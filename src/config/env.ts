@@ -53,7 +53,7 @@ export const providers = {
 /*
     Typescript 中的 冒号和 等号 为什么都能用来赋值, 到底区别在哪
     : 看起来像赋值，但它本身不是赋值运算符。它主要是“分隔符”，具体含义取决于使用位置。
-    
+
     1. =：真正的赋值或初始化
     let age = 18;
     age = 20;
@@ -71,15 +71,17 @@ export const providers = {
     编译后，TypeScript 类型会被删除，: 不会产生运行时代码。
     函数参数也是如此：
     function greet(name: string): void {
-    console.log(name);
+        console.log(name);
     }
     - name: string：参数类型
     - ): void：函数返回值类型
+
+
     3. 对象里的 :：分隔属性名和属性值
     你项目中有：
     const model = new ChatOpenAI({
-    modelName: env.LLM_MODEL,
-    apiKey: env.LLM_API_KEY,
+        modelName: env.LLM_MODEL,
+        apiKey: env.LLM_API_KEY,
     });
     这里不是给变量 modelName 赋值，而是在创建对象：
     - modelName 是对象的属性名
@@ -88,22 +90,24 @@ export const providers = {
     const options = {};
     options.modelName = env.LLM_MODEL;
     options.apiKey = env.LLM_API_KEY;
+
     如果属性名和变量名一样，可以简写：
     const modelName = "gpt-4";
-
     const options = {
-    modelName,
+        modelName,
     };
     等价于：
     const options = {
-    modelName: modelName,
+        modelName: modelName,
     };
+
     4. 类型对象中的 :
     type User = {
-    name: string;
-    age: number;
+        name: string;
+        age: number;
     };
     这里的冒号后面都是类型，不是值：
+    ----------
     const user: User = {
     name: "Tom",
     age: 18,
