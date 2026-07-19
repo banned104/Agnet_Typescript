@@ -4,7 +4,6 @@
   "description": "基于Node.js的Agent",
   "main": "index.js",
   "private": true,
-
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "start": "tsx src/index.ts",
@@ -12,7 +11,6 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
-
   "keywords": [],
   "author": "",
   "license": "ISC",
@@ -33,5 +31,11 @@
     "typescript": "^7.0.2",
     "typescript-eslint": "^8.64.0",
     "vitest": "^4.1.10"
+  },
+  "dependencies": {
+    "@langchain/core": "^1.2.3",
+    "@langchain/openai": "^1.5.5",
+    "dotenv": "^17.4.2",
+    "zod": "^4.4.3"
   }
 }
