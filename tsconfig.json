@@ -1,0 +1,21 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",                 // 编译后的JavaScript版本，ES2022支持最新的JavaScript特性
+    "module": "NodeNext",               // 现代Node 的 ESM模块规则解析import/export
+    "moduleResolution": "NodeNext",
+
+    "strict": true,                     // 启用所有严格类型检查选项
+    "verbatimModuleSyntax": true,       // 保持模块语法的原样
+    "noUncheckedIndexedAccess": true,   // 禁止未检查的索引访问
+    "exactOptionalPropertyTypes": true, // 精确的可选属性类型检查
+
+    "rootDir": "./src",
+    "outDir": "./dist",                 // 输出目录 tsc编译出来的JavaScript
+
+    "sourceMap": true,                  // 生成对应的 .map 文件，方便调试 TypeScript 代码
+    "skipLibCheck": true,               // 跳过库文件的类型检查，提升编译速度
+    "types": ["node"]                   // 引入 Node.js 类型定义，提供 Node.js 全局变量和模块的类型信息
+  },
+  "include": ["src/**/*.ts"],           // 包含 src 目录下的所有 TypeScript 文件
+  "exclude": ["node_modules", "dist"]   // 排除 node_modules 和 dist 目录，避免编译这些文件
+}
