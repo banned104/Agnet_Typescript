@@ -5,11 +5,16 @@ import 'dotenv/config';
 import {tool} from "@langchain/core/tools"
 // ![GPT5.6] 引入所有 LangChain 消息的通用父类型 BaseMessage
 import { type BaseMessage, HumanMessage, ToolMessage, SystemMessage } from "@langchain/core/messages";
+import type {StructuredToolInterface} from "@langchain/core/tools"    // 这里使用type因为这里 StructuredToolInterface 是属于类型空间而不是值空间, 表示整个导入都是类型, 而不是实际的对象比如函数/变量/对象/部分class
+
 import fs from "node:fs/promises";
 import {z} from "zod";
 
+import { listAllDirTool, execTool, readTextFileTool, writeFileTOol } from './agentTools/text_file_tools.js'
+import chalk from "chalk";
+
 /***********************************************************/
-/* 配置API */
+/* 配置API; 定义模型 */
 /***********************************************************/
 // 此处切换供应商
 let env = providers.apiOpenrouter;
@@ -23,126 +28,100 @@ const model = new ChatOpenAI({
     temperature: 0.0,       // 模型温度, 0.0 表示 deterministic,也就是严格按照指令做 , 1.0 表示 random
 });
 
-
 /***********************************************************/
-/* 编写工具 */
+/* 模型配置工具*/
 /***********************************************************/
-const readFileTool = tool(
-    // tool 函数的第一个参数是一个异步函数, 这个函数的参数是一个字符串类型的路径, 返回值是一个 Promise<string>
-    async ({filePath}) => {
-        const content = await fs.readFile(filePath, "utf-8");
-        // 返回内容太多 可以注释掉 
-        // console.log(`Read file ${filePath}\n${content}`);
-        return `content: ${content}`;
-    },
-    // tool 函数的第二个参数是一个对象, 对象的属性有 name, description, schema
-    // schema 使用 zod 包来描述, 就是传入一个Object, 里面的filePath 是一个字符串, 表示文件的路径
-    {
-        name: "read_file",
-        description: "使用此工具读取文件, 当用户要求读取文件/查看代码/分析文件内容时, 请使用此工具",
+const tools: StructuredToolInterface[]
+        = [ listAllDirTool, execTool, readTextFileTool, writeFileTOol ];
+const modelWithTools = model.bindTools(tools);
 
-        // schema 含义是 参数的类型和描述, !!定义第一个参数(也就是async函数)的输入!!  这里使用 zod 库来定义参数的类型和描述
-        // 也就是 object() 这个括号内的内容会传递给第一个函数参数
-        // 也就是传递 { filePath: "filePath" }, 花括号是一个类 , 这个对象里有一个属性叫filePath
-        // 所以第一个函数参数的类型是 { filePath: string }, 也就是一个对象, 对象里有一个也有一个属性叫filePath, 类型是string
+async function runAgentTools(query : string, maxIteration = 30) {
+    const messages : BaseMessage[] = [
+        /* 系统提示 */
+        new SystemMessage(
+            `你是一个AI助手, 请根据用户指令, 使用工具完成工作
+                当前工作目录 ${process.cwd()}
+                工具：
+                    1. read_file: 读取文件
+                    2. write_file: 写入文件
+                    3. execute_command: 执行命令（支持 workingDirectory 参数）
+                    4. list_directory: 列出目录
 
-        // z.object 是 zod 库中的一个函数, 用来定义和校验 "对象结构" 的函数, 
+                    重要规则 - execute_command:
+                    - workingDirectory 参数会自动切换到指定目录
+                    - 当使用 workingDirectory 时，绝对不要在 command 中使用 cd
+                    - 错误示例: { command: "cd react-todo-app && pnpm install", workingDirectory: "react-todo-app" }
+                    这是错误的！因为 workingDirectory 已经在 react-todo-app 目录了，再 cd react-todo-app 会找不到目录
+                    - 正确示例: { command: "pnpm install", workingDirectory: "react-todo-app" }
+                    这样就对了！workingDirectory 已经切换到 react-todo-app，直接执行命令即可
 
-        // 也就是定义一个对象的属性和类型, 这里定义了一个对象, 对象有一个属性 filePath, 类型是 string, 并且有一个描述 "要读取的文件路径"
+                    重要规则 - write_file：
+                    - 当写入 React 组件文件（如 App.tsx）时，如果存在对应的 CSS 文件（如 App.css），在其他 import 语句后加上这个 css 的导入
+                    - 完成之后编写Readme.md, 告诉用户如何启动, 使用 等关键信息;
+            `
+        ),
+        /* 输入的提示词*/
+        new HumanMessage(query)
+    ];
 
-        // 合法参数: { filePath: "filePath" }, 不合法参数: { filePath: 123 }, { filePath: true }, { filePath: undefined }, 
-        // *解析看docs文件夹中的003
-        schema: z.object({
-            // describe 含义是 参数的描述, 这里描述的是要读取的文件路径
-            filePath: z.string().describe("要读取的文件路径"),
-            file_count: z.number().describe("要读取的文件数量").optional(),     // optional() 是 zod 库中的一个函数, 用来定义一个参数是可选的
-        }),
+    for (let i:number=0; i < maxIteration; i++) {
+        console.log(chalk.bgGreen(`🤔正在等待AI思考...`));
+        const response = await modelWithTools.invoke(messages);
+        messages.push(response);
+
+        // 检查是否有工具调用
+        if (!response.tool_calls || response.tool_calls.length === 0) {
+            console.log(`AI最终回复: \n ${response.content}`);
+            return response.content;
+        }
+
+
+
+        // AI 有返回工具调用请求, 调用工具执行后 工具返回内容发送给AI
+        for (const tool_call of response.tool_calls) {
+            const toolFindResult = tools.find(t => t.name === tool_call.name);
+            if (toolFindResult) {
+                const toolResult = await toolFindResult.invoke(tool_call.args);     // 这里是invoke调用工具, 得到工具返回的结果. 然后在下一轮循环中将这个结果 再调用model.invoke 发送给LLM
+                messages.push(new ToolMessage({
+                    content: toolResult,
+                    tool_call_id: tool_call.id ?? tool_call.name        // 可能没有ID, 所以传递一个name;  如果不这样写会报错;
+                }));
+            }
+        }
     }
-)
 
-
-/***********************************************************/
-/* 工具绑定模型并发送Request */
-/***********************************************************/
-const tools = [readFileTool];                           // 显式声明通用工具数组，使其可以同时存放 read_file 工具  
-const modelWithTools = model.bindTools(tools);          // 
-// ![GPT5.6] 显式声明通用消息数组，使其可以同时存放 system、human、ai 和 tool 消息
-const messages: BaseMessage[] = [
-    new SystemMessage(`
-        你是一个助手, 可以使用工具读取文件, 解释文件;
-
-        工作流程:
-            1. 用户要求读取文件时, 调用 read_file 工具读取文件内容;
-            2. 等待工具返回内容;
-            3. 分析文件内容, 给出总结;
-    `),
-
-    new HumanMessage("请使用 read_file 工具读取 项目中package.json 文件的内容, 并且分析文件内容, 给新手讲解Typescript的关于 Package.json 的基础"),
-];
-
-
-// 以上的代码 到这里发送给模型执行; 模型会返回工具调用请求, 
-// 直接输出 response而不是 response.content, 因为 response.content 没有内容, 模型之返回了 工具调用请求, 没有输出对话
-let response = await modelWithTools.invoke(messages);
-// console.log(response)
-
-
-
-/***********************************************************/
-/* 根据模型的回复进行工具调用 */
-/***********************************************************/
-
-// 这里出现了一个问题, Messages数组最初只有系统消息和用户消息, 还需要引入 BaseMessage, 并且将Messages数组指定为这个类型
-// 否则无法将ToolMessage压入Messages
-// 为什么要把返回的Message压入Messages数组中? 
-messages.push(response);
-
-// 根据模型返回的 (多个)工具调用请求, 进行工具调用
-while (response.tool_calls && response.tool_calls.length > 0) {
-    console.log(`检测到 ${response.tool_calls.length} 个工具调用请求`);
-
-    // 执行所有工具调用 并且 收集工具执行后返回的 ToolMessage
-    // Promise.all 返回一个 Promise, 该 Promise 在所有给定的 Promise 都完成时完成, 或者其中一个 Promise 失败时失败
-    const toolMessages = await Promise.all(
-        response.tool_calls.map(async (toolCall) => {
-            // 查找工具
-            // ![GPT5.6] 使用 selectedTool 避免与导入的 tool 创建函数重名
-            const selectedTool = tools.find(t => t.name === toolCall.name);
-            if (!selectedTool) {
-                // ![GPT5.6] 抛出异常后，TypeScript 可以确定后面的 selectedTool 不会是 undefined
-                throw new Error(`未找到工具 ${toolCall.name}`);
-            }
-
-            console.log(`调用工具 ${toolCall.name} 执行, 参数: ${JSON.stringify(toolCall.args)}`);
-            try {
-                // ![GPT5.6] 传入完整 toolCall，由 LangChain 校验 args 并自动生成 ToolMessage
-                return await selectedTool.invoke(toolCall);
-            } catch (error) {
-                // ![GPT5.6] 将工具异常转换成模型能够接收的错误 ToolMessage
-                const message = error instanceof Error ? error.message : String(error);
-                return new ToolMessage({
-                    content: `工具执行失败: ${message}`,
-                    tool_call_id: toolCall.id ?? toolCall.name,
-                    name: toolCall.name,
-                    status: "error",
-                });
-            }
-        })
-    );
-
-
-/***********************************************************/
-/* 工具调用的结果发送给模型 */
-/***********************************************************/
-    // ![GPT5.6] 把工具结果加入对话，再调用模型继续处理
-    // 这里的 "..." 是展开操作符，用于将数组中的元素逐一添加到 messages 数组中
-    messages.push(...toolMessages);
-    response = await modelWithTools.invoke(messages);
-    messages.push(response);
+    throw new Error(`达到最大迭代次数${maxIteration}, 仍然没有结果`);
 }
 
-// ![GPT5.6] 工具调用全部处理完成后，输出模型的最终自然语言回答
-console.log('[最终回答]\n');
-console.log(response.content);
+
+// echo 在 windows 可能不支持，可以去掉 echo 试试，不一定需要用户选择，或者换成 windows 的命令写法
+const case1 = `创建一个功能丰富的 React TodoList 应用：
+
+    1. 创建项目在temp文件夹下, 并且：echo -e "n\nn" | pnpm create vite react-todo-app --template react-ts  (这里是Windows Powershell 可能没有echo)
+    2. 修改 src/App.tsx，实现完整功能的 TodoList：
+        - 添加、删除、编辑、标记完成
+        - 分类筛选（全部/进行中/已完成）
+        - 统计信息显示
+        - localStorage 数据持久化
+    3. 添加复杂样式：
+        - 渐变背景（蓝到紫）
+        - 卡片阴影、圆角
+        - 悬停效果
+    4. 添加动画：
+        - 添加/删除时的过渡动画
+        - 使用 CSS transitions
+    5. 列出目录确认
+
+    注意：使用 pnpm，功能要完整，样式要美观，要有动画效果
+
+    之后在 react-todo-app 项目中：
+    1. 使用 pnpm install 安装依赖
+    2. 使用 pnpm run dev 启动服务器
+`;
 
 
+try {
+    const result = runAgentTools(case1, 50);
+} catch (error) {
+    console.log(error);
+}

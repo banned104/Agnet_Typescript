@@ -21,3 +21,5 @@ NNN-YYYY-MM-DD-ascii-kebab-topic.md
 | 002 | 2026-07-19 | 工具 | [在 pnpm 项目中使用 Vercel Skills CLI](工具/002-2026-07-19-pnpm-dlx-skills-cli.md) | `package.json`、`skills-lock.json` |
 | 003 | 2026-07-25 | 语法 | [LangChain tool() 与 Zod Schema：从参数描述到运行时校验](语法/003-2026-07-25-langchain-tool-zod-schema.md) | `src/index.ts`、`src/config/env.ts` |
 | 004 | 2026-07-25 | 语法 | [箭头函数与数组 find、map：拆解工具调用循环](语法/004-2026-07-25-arrow-functions-find-map.md) | `src/index.ts` |
+| 005 | 2026-07-26 | 语法 | [import type、StructuredToolInterface 与变量可能未定义](语法/005-2026-07-26-type-import-structured-tool-undefined.md) | `src/index.ts`、`tsconfig.json`、`@langchain/core` 类型声明 |
+| 006 | 2026-07-27 | 语法 | [LangChain invoke()：执行工具与调用模型的边界](语法/006-2026-07-27-langchain-invoke.md) | `src/index.ts`、`src/agentTools/text_file_tools.ts`、`@langchain/core` |
