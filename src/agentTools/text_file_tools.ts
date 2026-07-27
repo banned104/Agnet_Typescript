@@ -61,14 +61,20 @@ const execTool = tool (
 
         return new Promise(
             (resolve, reject) =>{
-                const [cmd, ...args] = command.split(" ");
-                if (!cmd) { 
+                // 不再使用 command.split(" ") 手动拆分命令。
+                // split 无法正确处理引号、管道以及带空格的参数，例如：
+                // echo "hello world" | pnpm create vite ...
+                // const [cmd, ...args] = command.split(" ");
+
+                if (!command.trim()) {                      // trim() 去除字符串两端的空格; 然后判断是否为空
                     throw new Error("Command 不能为空");
                 }
-                const childProcess = spawn( cmd, args, {
+
+                // 保留 childProcess；启用 shell 后，将完整命令交给系统 shell 解析。
+                const childProcess = spawn(command, {               // spawn是Node.js内置模块child_process中的方法，用于创建子进程
                     cwd,
-                    stdio: "inherit",       // 表示子进程的输出将直接显示在父进程中 实时输出到控制台
-                    shell: true             // 推荐直接把命令字符串传给 shell 执行 不做split
+                    stdio: "inherit",                               // 表示子进程的输出将直接显示在父进程中 实时输出到控制台
+                    shell: true
                 });
 
                 let errorMsg = "";
@@ -127,9 +133,39 @@ const listAllDirTool = tool(
     }
 );
 
+const startBackgroundProcessTool = tool(
+    async ( {command, workingDirectory} ) => {
+        const cwd = workingDirectory || process.cwd();
+        if (!command.trim()) {
+            throw new Error("Command cannot be empty");
+        }
+
+        const childProcess = spawn(command, {
+            cwd,                // 指定工作目录
+            shell:true,         // 使用shell执行命令
+            detached: true,     // 使子进程在父进程退出后继续运行
+            stdio: 'ignore',    // 忽略子进程的输入输出
+            windowsHide: true   // 隐藏子进程窗口（仅限Windows）
+        });
+
+        childProcess.unref(); // 解除子进程的引用，使父进程可以正常退出
+
+        return ` [工具调用] 后台进程已启动("${command}", PID: "${childProcess.pid || "未知"}")`;
+    },
+    {
+        name: "start_background_process",
+        description: "在后台启动不会自动退出的长期运行进程, 例如 Vite 开发服务器.",
+        schema: z.object({
+            command: z.string().describe("要执行的命令.").min(1),
+            workingDirectory: z.string().describe("命令的工作目录.").optional()
+        })
+    }
+);
+
 export {
     listAllDirTool, 
     execTool,
     readTextFileTool,
-    writeFileTOol
+    writeFileTOol,
+    startBackgroundProcessTool
 };

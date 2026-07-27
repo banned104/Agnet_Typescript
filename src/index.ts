@@ -10,7 +10,7 @@ import type {StructuredToolInterface} from "@langchain/core/tools"    // 这里�
 import fs from "node:fs/promises";
 import {z} from "zod";
 
-import { listAllDirTool, execTool, readTextFileTool, writeFileTOol } from './agentTools/text_file_tools.js'
+import { listAllDirTool, execTool, readTextFileTool, writeFileTOol, startBackgroundProcessTool } from './agentTools/text_file_tools.js'
 import chalk from "chalk";
 
 /***********************************************************/
@@ -32,7 +32,7 @@ const model = new ChatOpenAI({
 /* 模型配置工具*/
 /***********************************************************/
 const tools: StructuredToolInterface[]
-        = [ listAllDirTool, execTool, readTextFileTool, writeFileTOol ];
+        = [ listAllDirTool, execTool, readTextFileTool, writeFileTOol,startBackgroundProcessTool ];
 const modelWithTools = model.bindTools(tools);
 
 async function runAgentTools(query : string, maxIteration = 30) {
@@ -42,22 +42,35 @@ async function runAgentTools(query : string, maxIteration = 30) {
             `你是一个AI助手, 请根据用户指令, 使用工具完成工作
                 当前工作目录 ${process.cwd()}
                 工具：
-                    1. read_file: 读取文件
-                    2. write_file: 写入文件
-                    3. execute_command: 执行命令（支持 workingDirectory 参数）
-                    4. list_directory: 列出目录
+                    1. read_text_file: 读取文件
+                    2. write_text_file: 写入文件
+                    3. exec_command: 执行命令（支持 workingDirectory 参数）
+                    4. listAllDir: 列出目录
+                    5. startBackgroundProcessTool 运行长程后台任务
 
-                    重要规则 - execute_command:
+                    重要规则 - exec_command:
                     - workingDirectory 参数会自动切换到指定目录
                     - 当使用 workingDirectory 时，绝对不要在 command 中使用 cd
                     - 错误示例: { command: "cd react-todo-app && pnpm install", workingDirectory: "react-todo-app" }
                     这是错误的！因为 workingDirectory 已经在 react-todo-app 目录了，再 cd react-todo-app 会找不到目录
                     - 正确示例: { command: "pnpm install", workingDirectory: "react-todo-app" }
                     这样就对了！workingDirectory 已经切换到 react-todo-app，直接执行命令即可
+                    - 禁止使用 exec_command 启动长期运行服务器，否则 Agent 会一直等待进程退出。
+                    - 启动后台服务器后，记录返回的 PID 和访问地址，然后继续执行后续任务。
 
-                    重要规则 - write_file：
+                    重要规则 - 创建 Vite 项目：
+                    - 所有创建项目的命令必须采用非交互方式执行，禁止等待用户手动选择
+                    - 创建 React TypeScript 项目时，必须原样执行：pnpm create vite@latest react-todo-app --template react-ts --no-interactive
+                    - 禁止只执行 pnpm create vite
+                    - 禁止使用 echo、echo -e 或管道自动填写选项
+                    - 禁止省略项目名、--template react-ts 和 --no-interactive
+                    - 使用 exec_command 的 workingDirectory 指定父目录，不要在 command 中使用 cd
+                    - 如果命令仍要求交互选择，应终止命令并报告错误，不要等待用户输入
+
+                    重要规则 - write_text_file：
                     - 当写入 React 组件文件（如 App.tsx）时，如果存在对应的 CSS 文件（如 App.css），在其他 import 语句后加上这个 css 的导入
                     - 完成之后编写Readme.md, 告诉用户如何启动, 使用 等关键信息;
+                    - 如果父目录中存在 package.json，则使用 exec_command 执行 pnpm install --ignore-workspace
             `
         ),
         /* 输入的提示词*/
@@ -86,6 +99,8 @@ async function runAgentTools(query : string, maxIteration = 30) {
                     content: toolResult,
                     tool_call_id: tool_call.id ?? tool_call.name        // 可能没有ID, 所以传递一个name;  如果不这样写会报错;
                 }));
+            } else {
+                throw new Error(`找不到工具: ${tool_call.name}`);
             }
         }
     }
@@ -94,10 +109,11 @@ async function runAgentTools(query : string, maxIteration = 30) {
 }
 
 
-// echo 在 windows 可能不支持，可以去掉 echo 试试，不一定需要用户选择，或者换成 windows 的命令写法
 const case1 = `创建一个功能丰富的 React TodoList 应用：
 
-    1. 创建项目在temp文件夹下, 并且：echo -e "n\nn" | pnpm create vite react-todo-app --template react-ts  (这里是Windows Powershell 可能没有echo)
+    1. 使用 exec_command 创建项目，必须严格使用以下参数，不得改写，不得使用 echo、管道或 cd：
+        - command: pnpm create vite@latest react-todo-app --template react-ts --no-interactive
+        - workingDirectory: ${process.cwd()}\\temp
     2. 修改 src/App.tsx，实现完整功能的 TodoList：
         - 添加、删除、编辑、标记完成
         - 分类筛选（全部/进行中/已完成）
@@ -121,7 +137,11 @@ const case1 = `创建一个功能丰富的 React TodoList 应用：
 
 
 try {
-    const result = runAgentTools(case1, 50);
+    const result = await runAgentTools(case1, 50);
 } catch (error) {
-    console.log(error);
+    const message = error instanceof Error
+        ? error.message
+        : String(error);
+
+    console.error(message);
 }
