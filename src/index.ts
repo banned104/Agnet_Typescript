@@ -36,15 +36,23 @@ const model = new ChatOpenAI({
 /* MCP Client配置 */
 /***********************************************************/
 const myMcpServers = {
-    'my-mcp-server': {
+    "my-mcp-server": {
         command: process.execPath,
         args: [
             "--import",
             "tsx",
             "D:/Codes/Agent/src/agentTools/mcp_server.ts",
         ],
-    }
-    
+    },
+
+    /*
+        https://lbs.amap.com/api/mcp-server/gettingstarted
+        https://console.amap.com/dev/key/app
+    */
+    "amap-maps-streamableHTTP": {
+        transport: "http" as const,
+        url: "https://mcp.amap.com/mcp?key=" + process.env.MAP_MCP_KEY,
+    },
 };
 
 const myMcpClient = new MultiServerMCPClient({
@@ -127,7 +135,7 @@ async function runAgentLoop(query : string, maxIteration : number = 30) {
 /***********************************************************/
 /* 用户提示词 */
 /***********************************************************/
-const case1 : string = "首先说下MCP Server的使用指南, 然后查一下用户 002 的信息";
+const case1 : string = "找一下南京南站附近的酒店";
 
 try {
     const result = await runAgentLoop(case1, 50);
