@@ -46,6 +46,7 @@ const myMcpServers = {
     },
 
     /*
+        HTTP 形式的MCP, 还有STDIO形式的MCP; 下面自己写的文件读写就是调用STDIO形式的MCP; 官方也有文件读写的MCP, 更标准;
         https://lbs.amap.com/api/mcp-server/gettingstarted
         https://console.amap.com/dev/key/app
     */
@@ -53,6 +54,7 @@ const myMcpServers = {
         transport: "http" as const,
         url: "https://mcp.amap.com/mcp?key=" + process.env.MAP_MCP_KEY,
     },
+
 };
 
 const myMcpClient = new MultiServerMCPClient({
@@ -72,7 +74,10 @@ for (const [serverName, resources] of Object.entries(res)) {
 
 
 const tools = await myMcpClient.getTools();
+/* STDIO形式的MCP */
+tools.push(listAllDirTool, execTool, readTextFileTool, writeFileTOol,startBackgroundProcessTool);
 const modelWithTools = model.bindTools(tools);
+
 
 /***********************************************************/
 /*    执行AI所有Toolcalls */
@@ -135,7 +140,7 @@ async function runAgentLoop(query : string, maxIteration : number = 30) {
 /***********************************************************/
 /* 用户提示词 */
 /***********************************************************/
-const case1 : string = "找一下南京南站附近的酒店";
+const case1 : string = "找一下南京南站附近的酒店, 结果写入本地Markdown, 不要一下子调用太多MAP MCP工具";
 
 try {
     const result = await runAgentLoop(case1, 50);
