@@ -50,13 +50,25 @@ const myMcpServers = {
 const myMcpClient = new MultiServerMCPClient({
     mcpServers: myMcpServers
 });
+const res = await myMcpClient.listResources();
+
+/* 这里获取mcp的静态内容, 可以放入 System Message 作为系统上下文 */
+let resourceContent = '';
+for (const [serverName, resources] of Object.entries(res)) {
+    for (const resource of resources) {
+        const content = await myMcpClient.readResource(serverName, resource.uri);
+        resourceContent += content[0]?.text ?? "";        // 这里不写?会报错; 可以加一个!断言非空; 或者加?同时提供默认值 ??""
+    }
+}
+
+
 
 const tools = await myMcpClient.getTools();
 const modelWithTools = model.bindTools(tools);
 
-/*
-    执行AI所有Toolcalls
-*/
+/***********************************************************/
+/*    执行AI所有Toolcalls */
+/***********************************************************/
 type ModelResponseType = Awaited<ReturnType<typeof modelWithTools.invoke>>;     // TypeScript严格要求参数不为any, 只能用Awaited解包Promise,  response返回值类型是 Promise<AIMessageChunk<MessageStructure<MessageToolSet>>>
 async function execAllToolCalls(messages:BaseMessage[], response:ModelResponseType) {
     const toolcalls = response.tool_calls ?? [];
@@ -76,12 +88,18 @@ async function execAllToolCalls(messages:BaseMessage[], response:ModelResponseTy
     } 
 }       // 不建议在括号末尾加上 "// endif" 这种, 否则改代码的时候会很痛苦; 解决括号太多的办法就是拆分职责;
 
+
+
+/***********************************************************/
+/* 执行AgentLoop */
+/***********************************************************/
 /*
     query 本轮Agent工作的初始提示词
     maxIteration: 对话最大轮数
 */
 async function runAgentLoop(query : string, maxIteration : number = 30) {
     const messages : BaseMessage[] = [
+        new SystemMessage(resourceContent),         // 添加MCP 静态信息作为系统提示词
         new HumanMessage(query)
     ];
 
@@ -95,7 +113,10 @@ async function runAgentLoop(query : string, maxIteration : number = 30) {
             return response.content;                                            // 没有工具调用了, 说明已经获取到全部信息, 直接返回.
         }
 
-        execAllToolCalls(messages, response);
+        //! 巨大的错误 这里没有写 await 导致没有等到工具回复, 模型就进行下一轮对话了;
+        // execAllToolCalls(messages, response);
+
+        await execAllToolCalls(messages, response);
     }
 
     console.log(chalk.red(`超过${maxIteration}轮上限, 返回最后一次对话内容`));
@@ -103,7 +124,10 @@ async function runAgentLoop(query : string, maxIteration : number = 30) {
 }
 
 
-const case1 : string = "查一下用户 002 的信息";
+/***********************************************************/
+/* 用户提示词 */
+/***********************************************************/
+const case1 : string = "首先说下MCP Server的使用指南, 然后查一下用户 002 的信息";
 
 try {
     const result = await runAgentLoop(case1, 50);
