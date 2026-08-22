@@ -18,7 +18,9 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp";
 
 import { MemoryVectorStore } from "@langchain/classic/vectorstores/memory";
 import {rag_documents} from "./agentTools/RAG_Documents.js"
-import splitDocuments from "./agentTools/rag_loader_splitter.js"
+// import splitDocuments from "./agentTools/rag_loader_splitter.js"
+
+import {splitDocuments} from "./agentTools/character_text_splitter.js";
 
 /***********************************************************/
 /* 配置API; 定义模型 */
@@ -64,6 +66,7 @@ const embeddingModel = new OpenAIEmbeddings({
 // ! 向量数据库是什么玩意? 存在哪?
 // 这里的 MemoryVectorStore 是一个内存中的向量数据库, 用于存储向量数据, 程序结束时会自动释放内存
 const vectorStore = await MemoryVectorStore.fromDocuments(
+    // splitDocuments,
     splitDocuments,
     embeddingModel
 );
@@ -71,8 +74,7 @@ const vectorStore = await MemoryVectorStore.fromDocuments(
 const retriever = vectorStore.asRetriever({k: 3});      // 定义检索器, 用于从向量数据库中检索文档, 向量数据库在本地内存中
 // 这里的 k 表示返回的文档数量, 这里设置为 3, 表示返回 3 个文档
 const questions = [
-    "作者说的年轻程序员赚钱的方法有哪些?",
-    "作者所说的年轻程序员的活法有哪些?"
+    "文档中有关异步编程的内容讲了什么?",
 ];
 
 for(const question of questions) {
@@ -106,7 +108,7 @@ for(const question of questions) {
 
         console.log(`\n[文档 ${i + 1}] 相似度: ${similarity}`);
         console.log(`内容: ${doc.pageContent}`);
-        console.log(`元数据: 章节=${doc.metadata.chapter}, 角色=${doc.metadata.character}, 类型=${doc.metadata.type}, 心情=${doc.metadata.mood}`);
+        console.log(`元数据: source=${doc.metadata.source}`);
     });
 
     // 构建 prompt
